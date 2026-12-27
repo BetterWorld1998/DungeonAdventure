@@ -1,6 +1,7 @@
-"""设计文档一致性回归测试（GDD v1.5.1 / 实施计划 v1.5.1）。
+"""设计文档一致性回归测试（GDD v1.5.2 / 实施计划 v1.5.2 / 附录 v2.0）。
 
-锁定 GDD 与实施计划两份文档的实际口径与互相一致性，不依赖 Godot 运行时。
+锁定 GDD、实施计划与从属数值附录的实际口径与互相一致性，并检查文档目录
+不被 Godot 扫描与打包；不依赖 Godot 运行时（真实导出验证见 tests/ 下的说明）。
 可用标准库直接运行：
     python -m unittest discover -s tests -p "test_design_docs.py" -v
 """
@@ -15,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 GDD = (ROOT / "docs" / "01_垂直切片GDD.md").read_text(encoding="utf-8")
 PLAN = (ROOT / "docs" / "02_切片实施与验证计划.md").read_text(encoding="utf-8")
+APPENDIX = (ROOT / "docs" / "04_战斗与职业数值附录.md").read_text(encoding="utf-8")
 
 
 def table_rows(text: str, header: str) -> list[list[str]]:
@@ -37,12 +39,17 @@ def slice_between(text: str, start: str, end: str) -> str:
 
 class DesignDocsVersionTest(unittest.TestCase):
     def test_versions_aligned(self) -> None:
-        self.assertIn("> 阶段：立项设计（v1.5.1，v1.5 数值与系统设计 + 9 项边界口径落定）", GDD)
+        self.assertIn("> 阶段：立项设计（v1.5.2，v1.5.1 + 冲突收口与实现边界定稿）", GDD)
+        self.assertIn("> v1.5.2 变更：确立本 GDD 为唯一现行标准并将《04》附录重写为从属明细表", GDD)
         self.assertIn("> v1.5.1 变更：回气散、清露丸库存上限 5，每次回据点补至上限", GDD)
         self.assertIn("> v1.5 变更：HP/MP 改称「资源」", GDD)
-        self.assertIn("《01_垂直切片GDD.md》（v1.5.1）", PLAN)
-        self.assertIn("计划版本：v1.5.1（2026-12-27）", PLAN)
-        self.assertIn("> v1.5.1 变更：与 GDD v1.5.1 对齐", PLAN)
+        self.assertIn("**本 GDD 是唯一现行标准**", GDD)
+        self.assertIn("《04_战斗与职业数值附录.md》（v2.0）为从属数值明细表", GDD)
+        self.assertIn("《01_垂直切片GDD.md》（**v1.5.2，唯一现行标准**）", PLAN)
+        self.assertIn("《04_战斗与职业数值附录.md》（**v2.0，从属数值明细表**）", PLAN)
+        self.assertIn("计划版本：**v1.5.2（2026-12-27）**", PLAN)
+        self.assertIn("> v1.5.2 变更：与 GDD v1.5.2 对齐", PLAN)
+        self.assertIn("附录重写为从属明细表", PLAN)
         self.assertIn("4.8 Stable", PLAN)
         self.assertIn("### 2.4 Tick / 遭遇判定表（v1.5）", GDD)
         self.assertIn("### 3.2 模块旋转、端口与落位公式（v1.5）", GDD)
@@ -50,8 +57,8 @@ class DesignDocsVersionTest(unittest.TestCase):
         self.assertIn("### 4.5 恢复、倒地、道具与商店（v1.4；v1.5.1 库存上限与解毒符口径）", GDD)
         self.assertIn("### 5.5 存档双槽位数据模型（v1.5）", GDD)
         self.assertIn("## 10. 界面与操作规范（v1.5）", GDD)
-        self.assertIn("## 3. 生成、探索、战斗与结算实现要点（v1.5；v1.5.1 增补）", PLAN)
-        self.assertIn("### 5.4 GDD v1.5.1 关键规则验收用例", PLAN)
+        self.assertIn("## 3. 生成、探索、战斗与结算实现要点（v1.5；v1.5.1、v1.5.2 增补）", PLAN)
+        self.assertIn("### 5.4 GDD v1.5.1 / v1.5.2 关键规则验收用例", PLAN)
 
     def test_stale_contradictions_removed(self) -> None:
         stale = [
@@ -289,17 +296,17 @@ class JobsSkillsTest(unittest.TestCase):
         for row in checks:
             with self.subTest(skill=row.split("|")[1].strip()):
                 self.assertIn(row, GDD)
-        self.assertIn("| 破甲阵（探索） | 阵师 | Lv3 | 主动·探索 | 10 + 1 tick | 玩家前方相邻 1 格阵眼（若施放瞬间 FOE 已站该格则直接对其施加破甲）", GDD)
+        self.assertIn("| 破甲阵（探索） | 阵师 | Lv3 | 主动·探索 | 10 + 1 tick | 玩家前方相邻 1 格阵眼（若施放瞬间 FOE 已站该格则改为直击破甲，不生成阵眼）", GDD)
         active = slice_between(GDD, "#### 4.3.2 15 技能全表（主动部分：13 个主动技能，15 个主动场景行）", "**技能口径**：")
         explore_break = next(r for r in table_rows(active, "| 技能 | 职业 | 解锁等级 | 类型·场景 | MP | 目标 | 范围 | 倍率 / 效果值 | 状态 | 概率 | 持续 | 冷却 |") if r[0] == "破甲阵（探索）")
         self.assertEqual(explore_break[4:], [
             "10 + 1 tick",
-            "玩家前方相邻 1 格阵眼（若施放瞬间 FOE 已站该格则直接对其施加破甲）",
+            "玩家前方相邻 1 格阵眼（若施放瞬间 FOE 已站该格则改为直击破甲，不生成阵眼）",
             "前方 1 格",
-            "布阵眼：持续 4 tick、同场最多 1 个（已有阵眼时禁止再施放，不扣 MP/tick）；施放当 tick 即生效并计入 4 tick；FOE 移动阶段试图进入阵眼格时封锁（BLOCKED）1 tick；窄道格且可逃邻格数=0 → 围堵成功 → 仅被围堵 FOE 的下一场 FOE 战首回合我方 5 人先手 + 该 FOE 破甲入场 1 回合（详见 §4.4）",
+            "布阵眼：持续 4 tick、同场最多 1 个（已有阵眼时禁止再施放，不扣 MP/tick）；施放当 tick 即生效并计入 4 tick；FOE 移动阶段试图进入阵眼格时封锁（BLOCKED）1 tick；窄道格且可逃邻格数=0 → 围堵成功 → 仅被围堵 FOE 的下一场 FOE 战首回合我方 5 人先手 + 该 FOE 破甲入场 1 回合；直击破甲同样经 `pending_battle_modifiers` 带入该 FOE 下一场 FOE 战首回合 2 回合，不立即消耗（详见 §4.4）",
             "BLOCKED／破甲（直击时）",
             "100%",
-            "阵眼 4 tick；破甲 2 回合（直击）；破甲入场 1 回合（仅该 FOE）",
+            "阵眼 4 tick；破甲入场 2 回合（直击，仅该 FOE）；破甲入场 1 回合（围堵，仅该 FOE）",
             "—（同场最多 1 阵眼）",
         ])
         self.assertIn("**主动 / 被动**：表内 15 行均为主动施放（探索行耗 1 tick 并推进世界，战斗行消耗该队员当回合行动）", GDD)
@@ -406,20 +413,23 @@ class EconomyAndSaveTest(unittest.TestCase):
     def test_permanent_and_expedition_payload_fields(self) -> None:
         permanent = slice_between(GDD, "**`save_permanent.json` 的 `payload` 字段**：", "**`save_expedition.json` 的 `payload` 字段（只在非战斗的存档点写入）**：")
         pfields = [r[0] for r in table_rows(permanent, "| 字段 | 类型 | 说明 |")]
-        for field in ("`profile.created_at` / `profile.play_time_sec`", "`progress.cleared_once`", "`progress.clear_count`", "`progress.last_settled_expedition_id`", "`roster[]`", "`stash.gold`", "`stash.materials`", "`stash.consumables`", "`stash.equipment`", "`shop_stock`", "`recipes_unlocked`", "`codex.gathered[]` / `codex.foes[]` / `codex.relics[]`", "`stats`"):
+        for field in ("`profile.created_at` / `profile.play_time_sec`", "`progress.cleared_once`", "`progress.clear_count`", "`progress.last_settled_expedition_id`", "`roster[]`", "`stash.gold`", "`stash.materials`", "`stash.consumables`", "`stash.equipment`", "`shop_stock`", "`recipes_unlocked`", "`codex.gathered[]` / `codex.foes[]` / `codex.relics[]`", "`stats`", "`rng_forge`"):
             with self.subTest(field=field):
                 self.assertIn(field, pfields)
 
         expedition = slice_between(GDD, "**`save_expedition.json` 的 `payload` 字段（只在非战斗的存档点写入）**：", "**原子写入（两槽位相同）**：")
         efields = [r[0] for r in table_rows(expedition, "| 字段 | 类型 | 说明 |")]
-        for field in ("`expedition_id`", "`generator_version`", "`seed_text` / `seed_root_hex`", "`layout`", "`player`", "`party[]`", "`map`", "`foes[]`", "`formation_eye`", "`cooldowns`", "`pending_battle_modifiers`", "`encounter_grace_ticks`", "`expedition_pack`", "`rng_streams`", "`checkpoint`"):
+        for field in ("`expedition_id`", "`generator_version`", "`seed_text` / `seed_root_hex`", "`layout`", "`player`", "`party[]`", "`map`", "`foes[]`", "`formation_eye`", "`cooldowns`", "`pre_battle_player`", "`pending_battle_modifiers`", "`encounter_grace_ticks`", "`expedition_pack`", "`rng_streams`", "`checkpoint`"):
             with self.subTest(field=field):
                 self.assertIn(field, efields)
         self.assertIn("`rng_streams` | object | 独立随机流状态：`encounter`、`loot`、`combat`，各含 `{seed_hex, state_hex, draw_count}`（SplitMix64 状态与已抽次数）", GDD)
         self.assertIn("`layout` | object | 展开后的完整布局：`width`、`height`、`cells[]`、`wall_segments[]`、`modules[{module_id,type,rotation,x,y}]`、`ports[]`、`entrance`、`stairs`、`save_points[]`、`gather_points[]`、`relic_points[{relic_id,pos}]`（固定 2 处）、`zones[]`", GDD)
         self.assertIn("`map` | object | 自动记录层：`revealed_cells[]`、`revealed_wall_segments[]`、`markers{stairs,doors[],save_points[],gather_points[],relic_points[],foe_last_seen{foe_id:tile}}`、`gather_states{node_id:bool}`、`relic_states{relic_id:\"read\"\\|\"unread\"}`（无任何手动标记字段）", GDD)
         self.assertIn("当前阵眼：`tile{x,y}`、`remaining_ticks`（无则 null）", GDD)
-        self.assertIn("`{by_foe: {foe_id: {initiative: bool, armor_break_entry: bool}}}`：围堵成功仅对被围堵 FOE 记录；只在其下一场 FOE 战兑现后清除，普通遭遇或其他 FOE 战不消耗不转移；该 FOE 被击杀或远征结算作废", GDD)
+        self.assertIn("`{by_foe: {foe_id: {initiative: bool, armor_break_entry_rounds: int}}}`（v1.5.2 字段合并）：围堵成功记 `initiative=true` 且 `armor_break_entry_rounds=max(旧值,1)`；探索破甲阵直击记 `armor_break_entry_rounds=max(旧值,2)` 且 `initiative` 不变", GDD)
+        self.assertIn("只在该 FOE 下一场 FOE 战兑现后清除，普通遭遇或其他 FOE 战不消耗不转移；该 FOE 被击杀或远征结算作废", GDD)
+        self.assertIn("进入战斗瞬间记录的 `{pos{x,y}, facing}`（v1.5.2）；撤退成功时据此恢复遭遇前格与朝向，非战斗状态为 null", GDD)
+        self.assertIn("`rng_forge` | object | 独立 `forge` 流状态 `{seed_hex, state_hex, draw_count}`", GDD)
         self.assertIn("`shop_stock` | object | 5 种道具商店剩余库存；`-1` 表示无限（解毒符）；回气散/清露丸上限 5、九转还魂丹/引魂香上限 2/3，每次回据点补至各自上限；开界面/购买 0 tick", GDD)
         self.assertIn("`codex.gathered[]` / `codex.foes[]` / `codex.relics[]` | array(string) | 采集图鉴、FOE 击杀图鉴、永久已读碎片遗物 id（结算时并入远征中 `relic_states=read` 的 id；首次拾取给金后加入，重复只读不再给金）", GDD)
         self.assertIn("无任何手动标记字段", GDD)
@@ -445,15 +455,29 @@ class EconomyAndSaveTest(unittest.TestCase):
         self.assertIn("读档只原子替换当前远征，绝不与永久进度合并", PLAN)
 
     def test_independent_rng_streams(self) -> None:
-        self.assertIn("**独立随机流与防读档重掷（v1.5）**：", GDD)
-        self.assertIn("`encounter` 流：只在「成功进入新格且不在安全区/保护期」时抽 1 次普通遭遇判定；`loot` 流：只在战利品金币/掉落、采集成功与产量判定时抽取；`combat` 流：只在战斗内的命中/暴击/伤害浮动/异常/撤退抽取。**三流状态互不共享**", GDD)
-        self.assertIn("读档恢复快照内三流的 `state_hex` 与 `draw_count`；相同行动序列下，下一次普通遭遇判定、下一次战利品/采集结果必然复现，**杜绝读档重掷**", GDD)
-        self.assertIn("任何在快照外私自 reseed 或跳过 RNG 消耗的实现视为 bug。", GDD)
-        self.assertIn("三流状态互不共享", GDD)
-        self.assertIn("加密" if False else "`layout`、`encounter`、`loot`、`combat`", PLAN)
-        self.assertIn("`name ∈ {layout, encounter, loot, combat}`", PLAN)
-        self.assertIn("三个运行态随机流（encounter/loot/combat）的状态；layout 流在生成时消耗且布局快照入档", PLAN)
-        self.assertIn("同档读 20 次普通遭遇/战利品结果一致、不重掷", PLAN)
+        self.assertIn("### 5.5.1 独立随机流与逐抽顺序（v1.5.2 写死）", GDD)
+        for needle in (
+            "**五流状态互不共享**，PRNG 统一为自实现 SplitMix64，绝不用 Godot 全局 RNG，也不得在快照外私自 reseed 或跳过抽取。",
+            "`forge` 流固定由 `SEED_SALT + \"|forge|\" + generator_version` 派生、状态写入永久档 `rng_forge`",
+            "① 遭遇判定 1 抽（前区 12% / 中区 18% / 后区 24%）→ 命中则 ② 按所在区域从敌群权重表抽群模板 1 次（见附录 §6.3）→ ③ 按模板固定槽位顺序展开敌人及前后排（**不额外抽 RNG**）",
+            "按行动队列顺次对每个单位：① 命中 1 抽 → ② 暴击 1 抽 → ③ 伤害浮动 `rand(0.9,1.1)` 1 抽 → ④ 若技能带基础概率减益（破阵 75% / 封印咒 70% / 淬毒 80%），异常命中 1 抽；连击每段独立重复该序列；全体攻击对每个目标独立重复；治疗与必中状态不抽；撤退全队指令掷 1 次",
+            "① 战斗胜利金币 1 抽（按区域或 FOE 区间）→ ② 按敌群槽位顺序逐只抽素材掉落（概率 1 抽，命中产出固定数量、不抽数量）→ ③ 普通敌装备掉落概率 1 抽，命中再从区域装备表抽索引 1 次 → ④ 采集尝试成功率 1 抽（成功后产量固定，不抽数量）→ ⑤ 碎片遗物首次拾取金币 1 抽（20–40 金；重复/已收录只读不抽）",
+            "成功率 1 抽（§5.2）；失败扣 50% 材料为确定性计算、不抽数",
+            "读档恢复快照内 `encounter`/`loot`/`combat` 三流的 `state_hex` 与 `draw_count`（永久档恢复 `rng_forge`）；相同行动序列下，下一次普通遭遇及其编成、下一次战利品/采集/锻造结果必然复现。",
+        ):
+            with self.subTest(gdd=needle[:28]):
+                self.assertIn(needle, GDD)
+        for needle in (
+            "`layout/encounter/loot/combat` 四流由 `root_hex` 派生、`forge` 由固定盐派生（共五流），其中 `rng_streams` 保存 encounter/loot/combat 三流状态、永久档 `rng_forge` 保存锻造流状态",
+            "据点锻造只消耗 `rng_forge`、不推进远征三流",
+            "写死 `encounter`/`combat`/`loot`/`forge` 逐抽顺序与永久档 `rng_forge`",
+        ):
+            with self.subTest(plan=needle[:28]):
+                self.assertIn(needle, PLAN)
+        self.assertEqual(GDD.count("| `encounter` |"), 1)  # 逐抽表中恰好一条
+        self.assertIn("五流状态互不共享", GDD)
+        self.assertEqual([r[0] for r in table_rows(GDD, "| 流 | 触发时点 | 固定逐抽顺序（不得调换、不得按 Dictionary/Set 遍历序抽取） |")],
+                         ["`encounter`", "`combat`", "`loot`", "`forge`"])
 
     def test_cleared_once_free_explore(self) -> None:
         self.assertIn("**通关后可再次进入自由探索**：通关不锁档、不清空永久进度。", GDD)
@@ -522,11 +546,11 @@ class FoeAndExploreSkillTest(unittest.TestCase):
             self.assertEqual(len(row), 3, row)
         self.assertIn("| **ALERT** | 停下告警 1 tick | 告警结束 → CHASE |", GDD)
         self.assertIn("| **CHASE** | 以最短路径追击玩家，可穿转角；最多 4 tick | 与玩家同格 → 强制 FOE 战；满 4 tick 仍未接触 → RETURN |", GDD)
-        self.assertIn("| **RETURN** | 以最短路径返回**原巡逻路线上最近的 waypoint**，最多 8 tick；途中再次感知玩家 → ALERT | 抵达 waypoint → PATROL，**继续原序列下一个 waypoint，不回头** |", GDD)
+        self.assertIn("| **RETURN** | 以最短路径返回**原巡逻路线上最近的 waypoint**；途中再次感知玩家 → ALERT。**8 tick 为超时软阈值而非硬上限**（见下「RETURN 超时与 BLOCKED 计时」） | 抵达 waypoint → PATROL，**继续原序列下一个 waypoint，不回头** |", GDD)
         self.assertIn("| **LURED** | 被引敌/引魂香诱导，**忽略视觉/听觉**，沿最短路径前往目标格 | 抵达目标格 → ARRIVED；与玩家同格 → 强制 FOE 战 |", GDD)
         self.assertIn("| **ARRIVED** | 到达目标格后停 1 tick、恢复感知 | 停 1 tick 后 → RETURN 回原路线 |", GDD)
-        self.assertIn("| **BLOCKED** | 在 FOE 移动阶段「试图进入阵眼格」的合法性检查中被封锁 1 tick；围堵成功判定在此刻进行 | 封锁 1 tick 后结束，恢复其当前行程（见下「围堵」） |", GDD)
-        self.assertIn("PATROL→ALERT（停 1 tick 告警）→CHASE ≤4 tick→RETURN ≤8 tick 回原路线最近 waypoint→PATROL 续下一 waypoint 不回头", PLAN)
+        self.assertIn("| **BLOCKED** | 在 FOE 移动阶段「试图进入阵眼格」的合法性检查中被封锁 1 tick；围堵成功判定在此刻进行；**当 tick 跳过感知与状态转换，原状态与 `state_timer` 暂停不递减** | 封锁 1 tick 后结束，恢复进入 BLOCKED 前的原状态与计时，继续其行程（见下「RETURN 超时与 BLOCKED 计时」） |", GDD)
+        self.assertIn("PATROL→ALERT（停 1 tick 告警）→CHASE ≤4 tick→RETURN（8 tick 为超时软阈值，未达仍继续寻路）回原路线最近 waypoint→PATROL 续下一 waypoint 不回头", PLAN)
 
     def test_contact_and_last_seen(self) -> None:
         self.assertIn("玩家与 FOE **不能互相穿过**；FOE 不能穿过玩家格，玩家也不能穿过 FOE 格。", GDD)
@@ -538,37 +562,48 @@ class FoeAndExploreSkillTest(unittest.TestCase):
 
     def test_lure_and_incense(self) -> None:
         self.assertIn("| **剑修「引敌」（探索态）** | 主动；在**曼哈顿距离 ≤4 格**内选 1 只 FOE；目标点**固定为施放时玩家当前格** | **MP 8 + 1 tick + 冷却 6 tick** | 目标 FOE → LURED |", GDD)
-        self.assertIn("| **引魂香** | 在**已自动记录地图**上任选可通行诱饵格：距玩家 **2–6 格**、距目标 FOE **≤3 格**，且非入口厅/存档龛 | **1 个引魂香 + 1 tick** | 目标 FOE → LURED |", GDD)
+        self.assertIn("| **引魂香** | 在**已自动记录地图**上任选可通行诱饵格：距玩家 **2–6 步**、距目标 FOE **≤3 步**（四邻 BFS 步数，见下） | **1 个引魂香 + 1 tick** | 目标 FOE → LURED |", GDD)
         self.assertIn("两者均令 FOE 进入 **LURED**：期间**忽略视觉/听觉**（否则诱导会被半路打断而不可用），以最短路径前往目标格；但同格仍强制战斗。", GDD)
         self.assertIn("到达后进入 **ARRIVED**：停 1 tick 恢复感知 → **RETURN** 回原路线。", GDD)
         self.assertIn("**目标非法时 UI 置灰，不扣资源与 tick。**", GDD)
         self.assertIn("探索态剑修引敌：曼哈顿 ≤4 格选 1 FOE、目标=施放时玩家格、MP 8 + 1 tick、冷却 6 tick→LURED", PLAN)
         self.assertIn("耗 1 个+1 tick→LURED，忽略感知、到达 ARRIVED 停 1 tick 恢复感知→RETURN", PLAN)
+        for needle in (
+            "- **距离度量（v1.5.2）**：引敌仍用**曼哈顿距离 ≤4 格**；引魂香的「距玩家 2–6 步」与「距目标 FOE ≤3 步」统一采用**可通行格上的四邻 BFS 最短步数**",
+            "诱饵格须同时满足：① 已在自动记录地图上且地形可通行；② 非入口厅、存档龛、楼梯格；③ 非玩家当前格、非任一 FOE 当前格、非阵眼格；④ 距玩家 2–6 步、距所选目标 FOE ≤3 步。",
+            "引魂香：已记录地图任选可通行诱饵格（距玩家 2–6 步、距 FOE ≤3 步，均为可通行格四邻 BFS 步数；非入口厅/存档龛/楼梯/玩家格/FOE 格/阵眼格）",
+            "引魂香与阵眼落点合法性 | 引魂香仅高亮「距玩家 2–6 步、距目标 FOE ≤3 步」的四邻 BFS 步数合法格（隔墙路径不算、不可达非法）",
+        ):
+            with self.subTest(bfs=needle[:26]):
+                self.assertTrue(needle in GDD or needle in PLAN)
 
     def test_narrow_corridor_and_blockade(self) -> None:
         self.assertIn("**狭窄通道**：指垂直于通行方向的左右两侧均为不可移动地块、宽度仅 1 格的通道；五人队伍在迷宫中共用玩家所在的一个格，全队站在该格即封住整个通道截面（不要求队员分占五格）。", GDD)
         gdd_rules = [
-            "**场上已有阵眼时禁止再次施放**：按钮置灰，不扣 MP、不扣 tick、不推进世界，不覆盖也不刷新旧阵眼；阵眼到期移除后才可再布",
-            "**4 tick 计时（施放当 tick 计入）**：成功施放即生成阵眼并令 `remaining_ticks = 4`，**施放当 tick 的 FOE 移动阶段立即生效**（当 tick 就封锁试图进入的 FOE）；该 tick 结束时 `4→3`，此后每个耗 tick 的探索动作结束时递减 `3→2→1→0`，到 0 立即移除。共覆盖**施放当 tick + 之后 3 个 tick** 的 FOE 移动判定，即 **4 次 FOE 移动阶段**。",
-            "**施放瞬间 FOE 已站在该格**：改为**直接对该 FOE 施加破甲**（持续 2 回合，按状态通则）；不生成阵眼。",
-            "**封锁时机**：封锁 1 tick **精确发生在 FOE 移动阶段「试图进入阵眼格」的合法性检查时**（进入 BLOCKED），**不是** FOE 已在通道内准备移动时触发。",
-            "**可逃邻格（v1.5.1）**：封锁判定时，从**该 FOE 当前格**的**上、下、左、右四个相邻格**中，统计同时满足以下条件的格数：① 地形可通行；② 未被玩家队伍占据；③ 不是阵眼格；④ 未被另一只 FOE 占据。**不沿巡逻路线/waypoint 判断、不算对角、不把 FOE 自身当前格计入**；仅当数量为 0 且玩家位于窄道格才围堵成功。",
-            "仅对被围堵的**该 FOE** 记录 `pending_battle_modifiers.by_foe[foe_id] = {initiative: true, armor_break_entry: true}`（同一 FOE 重复围堵不叠加、不延长、不刷新次数）",
-            "该奖励**只在其下一场 FOE 战兑现**：普通遭遇不消耗奖励、先遇到另一只 FOE 不消耗也不转移；兑现后清除该 FOE 的标记。该 FOE 被击杀或本次远征结束时未兑现的标记作废。",
-            "该战**首回合我方 5 人全部先于敌方行动**（队内仍按 AGI 降序，之后回合恢复正常 AGI 混排）；该战**首回合开始时仅该 FOE 获得 1 回合破甲**",
+            "**主动施放与落点合法性（v1.5.2）**：探索态破甲阵消耗 **MP 10 + 1 tick**，在**玩家面朝方向正前方相邻 1 格**布下阵眼；合法落点须满足：① 网格内且地形可通行（墙或关闭的门为非法）；② **非安全区**（入口厅、存档龛）；③ 该格站有 FOE 时**合法但转入「直击破甲」分支**、不生成阵眼；④ **场上已有阵眼时禁止再施放**（按钮置灰，不扣 MP、不扣 tick、不推进世界，不覆盖也不刷新旧阵眼；阵眼到期移除后才可再布，直击分支同受此限）；楼梯格与采集点格允许布阵眼。",
+            "**4 tick 计时（施放当 tick 计入）**：成功施放即生成阵眼并令 `remaining_ticks = 4`",
+            "共覆盖**施放当 tick + 之后 3 个 tick** 的 FOE 移动判定，即 **4 次 FOE 移动阶段**。",
+            "**施放瞬间 FOE 已站在该格（v1.5.2 定死保存与兑现）**：不在探索态立即消耗破甲，也不在 `foes[]` 中存「探索破甲回合数」，而是写入远征快照的 `pending_battle_modifiers.by_foe[foe_id]`：`initiative` 不变（直击不给先手），`armor_break_entry_rounds = max(旧值, 2)`；不生成阵眼。",
+            "该修正**仅在该 FOE 的下一场 FOE 战**首回合开始时兑现为「该 FOE 获得 2 回合破甲」",
+            "普通遭遇与其他 FOE 战不消耗、不转移；与围堵奖励同时存在时按 §4.1 取 max 合并。该 FOE 被击杀或本次远征结束时未兑现的标记作废。",
+            "**封锁时机**：封锁 1 tick **精确发生在 FOE 移动阶段「试图进入阵眼格」的合法性检查时**（进入 BLOCKED）",
+            "**可逃邻格（v1.5.1）**：封锁判定时，从**该 FOE 当前格**的**上、下、左、右四个相邻格**中，统计同时满足以下条件的格数：① 地形可通行；② 未被玩家队伍占据；③ 不是阵眼格；④ 未被另一只 FOE 占据。",
+            "仅对被围堵的**该 FOE** 记录 `pending_battle_modifiers.by_foe[foe_id] = {initiative: true, armor_break_entry_rounds: max(旧值, 1)}`（同一 FOE 重复围堵不叠加、不延长、不刷新次数）",
+            "该奖励**只在其下一场 FOE 战兑现**：普通遭遇不消耗奖励、先遇到另一只 FOE 不消耗也不转移；兑现后清除该 FOE 的标记。",
+            "兑现定义：该战**首回合我方 5 人全部先于敌方行动**（仅当 `initiative=true` 时，队内仍按 AGI 降序，之后回合恢复正常 AGI 混排）",
+            "该战**首回合开始时仅该 FOE 获得 `armor_break_entry_rounds` 回合破甲**（1 回合来自围堵、2 回合来自直击，只作用于该 FOE 且不带给其他敌人或后续战斗",
             "不满足则**仅封锁 1 tick**，不给先手与破甲。",
         ]
         for needle in gdd_rules:
             with self.subTest(rule=needle[:26]):
                 self.assertIn(needle, GDD)
         plan_rules = [
-            "探索态破甲阵 MP 10 + 1 tick，阵眼在玩家前方相邻格、**持续 4 tick（施放当 tick 立即生效并计入：remaining=4，当 tick 末 4→3，之后每个耗 tick 探索动作末递减，到 0 移除，共覆盖 4 次 FOE 移动判定）**、同场最多 1 个",
-            "**场上已有阵眼时禁止再次施放（按钮置灰、不扣 MP/tick、不推进世界、不覆盖不刷新），到期移除后才可再布**",
-            "**可逃邻格=该 FOE 当前格四邻（上下左右）中同时满足可通行、非玩家队伍占据、非阵眼格、非另一只 FOE 占据的格数（不算对角/自身/不沿 waypoint）**",
-            "**仅对被围堵 FOE 记录 `pending_battle_modifiers.by_foe[foe_id]={initiative:true, armor_break_entry:true}`（重复围堵不叠加不延长）**",
-            "只在其**下一场 FOE 战**兑现：首回合我方 5 人全部先于敌方（队内 AGI 降序，之后恢复混排）+ 首回合开始时**仅该 FOE** 获得 1 回合破甲；普通遭遇不消耗、先遇另一只 FOE 不消耗不转移，兑现后清除，该 FOE 被击杀/远征结束未兑现作废",
-            "施放瞬间 FOE 已站该格则直接对其施加破甲（2 回合）不生成阵眼",
-            "宽 2 格不触发围堵",
+            "围堵仅在窄道（垂直于通行方向左右不可移动、宽 1 格）且队伍站该格封截面、FOE 可逃邻格=该 FOE 当前格四邻中可通行/非队伍占据/非阵眼/非另一 FOE 占据的格数为 0 时成功（不算对角/自身/不沿 waypoint），宽 2 格不触发",
+            "探索破甲阵 MP 10+1 tick、前方相邻格、持续 4 tick（施放当 tick 立即生效并计入 remaining=4→当 tick 末 3→…→0 移除，覆盖 4 次 FOE 移动判定）、同场最多 1 个、已有阵眼时禁止再施放（置灰、不扣 MP/tick、不推进世界、不覆盖不刷新）",
+            "仅 FOE 移动阶段试图进入阵眼格时封锁 1 tick",
+            "围堵成功仅对被围堵 FOE 记 pending_battle_modifiers.by_foe[foe_id]={initiative:true, armor_break_entry_rounds:max(旧值,1)}（重复不叠加不延长）",
+            "仅在其下一场 FOE 战兑现：首回合我方 5 人全部先于敌方（队内 AGI 降序，之后恢复混排）+ 首回合开始仅该 FOE 破甲 1 回合；普通遭遇不消耗、先遇另一只 FOE 战不消耗不转移、兑现后清除、该 FOE 被击杀或远征结束作废",
+            "施放瞬间 FOE 已站该格转为直击：写入同一 `pending_battle_modifiers.by_foe[foe_id]` 的 `armor_break_entry_rounds=max(旧值,2)`（`initiative` 不变、不生成阵眼），仅在该 FOE 下一场 FOE 战首回合兑现 2 回合破甲，与围堵奖励共存取 max",
         ]
         for needle in plan_rules:
             with self.subTest(rule=needle[:26]):
@@ -751,11 +786,11 @@ class V151RulesTest(unittest.TestCase):
         self.assertNotIn("按 FOE 听觉距离判定", PLAN)
 
     def test_formation_eye_lasts_four_ticks_and_blocks_recast(self) -> None:
-        self.assertIn("**场上已有阵眼时禁止再次施放**：按钮置灰，不扣 MP、不扣 tick、不推进世界，不覆盖也不刷新旧阵眼；阵眼到期移除后才可再布", GDD)
+        self.assertIn("④ **场上已有阵眼时禁止再施放**（按钮置灰，不扣 MP、不扣 tick、不推进世界，不覆盖也不刷新旧阵眼；阵眼到期移除后才可再布，直击分支同受此限）", GDD)
         self.assertIn("成功施放即生成阵眼并令 `remaining_ticks = 4`", GDD)
         self.assertIn("该 tick 结束时 `4→3`，此后每个耗 tick 的探索动作结束时递减 `3→2→1→0`，到 0 立即移除", GDD)
         self.assertIn("共覆盖**施放当 tick + 之后 3 个 tick** 的 FOE 移动判定，即 **4 次 FOE 移动阶段**", GDD)
-        self.assertIn("改为**直接对该 FOE 施加破甲**（持续 2 回合，按状态通则）；不生成阵眼", GDD)
+        self.assertIn("该格站有 FOE 时**合法但转入「直击破甲」分支**、不生成阵眼", GDD)
         self.assertIn("探索破甲阵 MP 10+1 tick、前方相邻格、持续 4 tick（施放当 tick 立即生效并计入 remaining=4→当 tick 末 3→…→0 移除，覆盖 4 次 FOE 移动判定）、同场最多 1 个、已有阵眼时禁止再施放（置灰、不扣 MP/tick、不推进世界、不覆盖不刷新）", PLAN)
 
     def test_blockade_reward_is_per_foe_and_escape_cells_are_four_neighbours(self) -> None:
@@ -767,14 +802,15 @@ class V151RulesTest(unittest.TestCase):
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, GDD)
-        self.assertIn("仅对被围堵的**那只 FOE** 记录待兑现奖励（`pending_battle_modifiers.by_foe[foe_id] = {initiative: true, armor_break_entry: true}`，随远征快照保存；同一 FOE 重复围堵不叠加、不延长）", GDD)
-        self.assertIn("普通遭遇不消耗、先遇到另一只 FOE 不消耗也不转移", GDD)
+        self.assertIn("仅对被围堵的**该 FOE** 记录 `pending_battle_modifiers.by_foe[foe_id] = {initiative: true, armor_break_entry_rounds: max(旧值, 1)}`", GDD)
+        self.assertIn("普通遭遇不消耗奖励、先遇到另一只 FOE 不消耗也不转移", GDD)
         self.assertIn("该 FOE 被击杀或本次远征结束时未兑现的标记作废", GDD)
-        self.assertIn("该战**首回合我方 5 人全部先于敌方行动**（队内仍按 AGI 降序，之后回合恢复正常 AGI 混排）", GDD)
-        self.assertIn("**首回合开始时仅该 FOE 获得 1 回合破甲**", GDD)
-        self.assertIn("`pending_battle_modifiers.by_foe[foe_id] = {initiative: true, armor_break_entry: true}`", GDD)
+        self.assertIn("兑现定义：该战**首回合我方 5 人全部先于敌方行动**（仅当 `initiative=true` 时，队内仍按 AGI 降序，之后回合恢复正常 AGI 混排）", GDD)
+        self.assertIn("该战**首回合开始时仅该 FOE 获得 `armor_break_entry_rounds` 回合破甲**（1 回合来自围堵、2 回合来自直击", GDD)
+        self.assertIn("`pending_battle_modifiers.by_foe[foe_id] = {initiative: true, armor_break_entry_rounds: max(旧值, 1)}`", GDD)
         self.assertIn("围堵奖励按 FOE 记账只兑现其下一场 FOE 战（方案 A）", PLAN)
         self.assertIn("仅在其下一场 FOE 战兑现：首回合我方 5 人全部先于敌方（队内 AGI 降序，之后恢复混排）+ 首回合开始仅该 FOE 破甲 1 回合", PLAN)
+        self.assertIn("围堵成功仅对被围堵 FOE 记 pending_battle_modifiers.by_foe[foe_id]={initiative:true, armor_break_entry_rounds:max(旧值,1)}（重复不叠加不延长）", PLAN)
 
     def test_relic_points_use_layout_and_loot_streams_and_are_once_only(self) -> None:
         table = slice_between(GDD, "| 阶段 | 固定消耗 |", "\n\n")
@@ -793,6 +829,302 @@ class V151RulesTest(unittest.TestCase):
         self.assertIn("`codex.relics[]` | array(string) | 采集图鉴、FOE 击杀图鉴、永久已读碎片遗物 id（结算时并入远征中 `relic_states=read` 的 id；首次拾取给金后加入，重复只读不再给金）", GDD)
         self.assertIn("layout 流新增碎片遗物 2 处落位 2 次索引 + relic_id 2 次抽取（第 2 次余池、不重复，共 4 次），每层固定 2 处", PLAN)
         self.assertIn("碎片遗物（每层固定 2 处、同格按 E 耗 1 tick、首次仅走 loot 流抽 20–40 金、永久图鉴、重复只读不给金）", PLAN)
+
+
+class AppendixAlignmentTest(unittest.TestCase):
+    """GDD v1.5.2 为唯一现行标准；04 附录 v2.0 只作从属明细，且不得再含旧口径。"""
+
+    def test_appendix_is_subordinate_reference_not_competing_truth_source(self) -> None:
+        self.assertIn("> 配套文档：《01_垂直切片GDD.md》（**v1.5.2**）｜版本：**v2.0（2026-12-27）**｜定位：**从属数值明细表 / 实现速查表**", APPENDIX)
+        self.assertIn("**真源约定**：《01_垂直切片GDD.md》为**唯一现行标准**。", APPENDIX)
+        self.assertIn("**不得反过来修改 GDD 规则**", APPENDIX)
+        self.assertIn("两者出现任何不一致，一律以 GDD 为准，并以 GDD 为准修正本附录", APPENDIX)
+        self.assertIn("## 0. v2.0 对齐说明（修复与 GDD v1.5.1 的旧版冲突）", APPENDIX)
+        self.assertIn("《04_战斗与职业数值附录.md》（**v2.0，从属数值明细表**）", PLAN)
+        self.assertIn("| 文档真源一致性 |", PLAN)
+        self.assertIn("附录中异常命中 `×1.5` 无 FOE 惩罚、派生上限不含属性项、中毒 `max(1,floor(5%MaxHP))`、护盾/破甲/嘲讽 `1/2/2` 回合、破甲阵 Lv3、撤退存活平均 AGI 且失败耗整回合", PLAN)
+
+    def test_conflict_table_current_column_is_rewritten_to_v152(self) -> None:
+        rows = table_rows(APPENDIX, "| 项目 | 旧 04（已废弃） | 现行 GDD / 本附录 v2.0 |")
+        current = {r[0]: r[2] for r in rows}
+        self.assertEqual(
+            list(current),
+            ["异常命中", "派生上限", "中毒伤害", "状态持续", "破甲阵解锁", "战斗中撤退", "剑意 / 聚灵阵 / 识宝", "敌人 / 装备 / 配方 / 初始物资"],
+        )
+        expected = {
+            "异常命中": ["`clamp(基础 + (施术者LUK − 目标LUK)×1.5, 20, 95)%`", "**无 FOE 惩罚**"],
+            "派生上限": ["**不含属性项**", "`职业HP0 + (Lv−1)×HP成长 + 装备HP加成`", "MP 同理"],
+            "中毒伤害": ["`max(1, floor(最大HP × 0.05))`"],
+            "状态持续": ["**护盾 1 / 破甲 2 / 嘲讽 2 回合**"],
+            "破甲阵解锁": ["**阵师 Lv3**（战斗与探索两行均为 Lv3）"],
+            "战斗中撤退": ["**存活平均 AGI**；失败**耗掉整个回合**"],
+            "剑意 / 聚灵阵 / 识宝": ["剑意「我方物理伤害 +15%」", "聚灵阵「造成伤害 +20%」", "识宝采集 +10pp、锻造 **+8pp**"],
+            "敌人 / 装备 / 配方 / 初始物资": ["全部按 GDD §4.4、§5.1–5.3 重写", "新增普通敌完整数值、行动模式与掉落表"],
+        }
+        for key, needles in expected.items():
+            for needle in needles:
+                with self.subTest(row=key, needle=needle):
+                    self.assertIn(needle, current[key])
+
+    def test_resources_formulas_and_statuses_match_v152(self) -> None:
+        section = slice_between(APPENDIX, "## 1. 属性、资源与职业基础数值", "## 2. 战斗公式与系数表")
+        self.assertIn("`HP_max = 职业HP0 + (Lv−1)×每级HP + 装备HP加成`", section)
+        self.assertIn("`MP_max = 职业MP0 + (Lv−1)×每级MP + 装备MP加成`", section)
+        self.assertIn("不是基础属性、不计入 6 项；上限由职业初值、固定成长与装备决定", section)
+        self.assertNotIn("VIT×2", section)
+        self.assertNotIn("INT×2", section)
+
+        rows = table_rows(APPENDIX, "| 项目 | 精确公式 / 规则 |")
+        rules = {r[0]: r[1] for r in rows}
+        self.assertIn("`clamp(基础概率 + (施术者 LUK − 目标 LUK) × 1.5, 20, 95)%`", rules["异常命中率"])
+        self.assertIn("100% 必中效果不掷", rules["异常命中率"])
+        self.assertIn("`clamp(80 + 识宝加成 + LUK × 0.2, 50, 99)%`", rules["采集成功率"])
+        self.assertIn("识宝加成 = **+10 个百分点**", rules["采集成功率"])
+        self.assertIn("`clamp(配方基础成功率 + 识宝加成 8, 0, 95)%`；走独立 `forge` 流", rules["锻造成功率"])
+        self.assertIn("`max(1, floor(MP_max × 0.10))`", rules["防御"])
+        self.assertIn("该队员下次行动开始前", rules["防御"])
+        retreat = {r[0]: r[1] for r in table_rows(APPENDIX, "| 项 | 精确规则 |")}
+        self.assertIn("`clamp(round(60 + (我方存活平均AGI − 敌方存活平均AGI) × 2), 30, 90)%`", retreat["战斗中「撤退」"])
+        self.assertIn("选择后我方本回合余下行动全部取消并掷 1 次", retreat["战斗中「撤退」"])
+        self.assertIn("**耗掉整个回合**", retreat["撤退失败"])
+        self.assertIn("**玩家恢复到遭遇前格与遭遇前朝向**", retreat["撤退成功"])
+
+        status = {r[0]: r for r in table_rows(APPENDIX, "| 状态 | 类型 | 效果 | 持续时间 |")}
+        self.assertIn("`max(1, floor(最大HP × 0.05))`", status["中毒"][2])
+        self.assertEqual(status["中毒"][3], "3 回合")
+        self.assertEqual(status["封印"][3], "2 回合")
+        self.assertEqual(status["破甲"][3], "2 回合；围堵破甲入场 1 回合；探索破甲直击带入 2 回合")
+        self.assertEqual(status["护盾"][3], "1 回合")
+        self.assertEqual(status["嘲讽"][3], "2 回合")
+        self.assertEqual(status["剑意"][3], "2 回合")
+        self.assertEqual(status["聚灵阵"][3], "2 回合")
+        self.assertIn("全体攻击不受影响", status["嘲讽"][2])
+        self.assertIn("同名状态刷新不叠加", APPENDIX)
+        self.assertIn("剑意 +15% 与聚灵阵 +20% = ×1.35", APPENDIX)
+
+    def test_enemy_roster_compositions_and_drops_are_complete(self) -> None:
+        normal = table_rows(APPENDIX, "| 敌人 | 出现区域 | 站位 | HP | ATK | VIT | MAG | RES | AGI | EXP | 行动模式（每回合 1 次） |")
+        self.assertEqual([r[0] for r in normal], ["**纸傀**", "**山魈**", "**怨骨**", "**灯笼妖**", "**石髓**"])
+        self.assertTrue(all(len(r) == 11 for r in normal))
+        self.assertTrue(all(all(cell for cell in r) for r in normal))
+        foes = table_rows(APPENDIX, "| FOE | 站位 | HP | ATK | VIT | MAG | RES | AGI | EXP | 行动模式 |")
+        self.assertEqual([r[0] for r in foes], ["**玄甲傀将**", "**噬魂灯**"])
+        self.assertTrue(all(len(r) == 10 for r in foes))
+        self.assertEqual([foes[0][i] for i in (2, 3, 9)], ["560", "26", "傀刃：物理 1.0×；每第 3 回合「镇岳斩」物理 1.3×"])
+        self.assertEqual([foes[1][i] for i in (2, 3, 9)], ["430", "16", "噬魂符：法术 1.0×；每第 3 回合「凝魂焰」法术 1.3×"])
+        self.assertIn("**FOE 战不可撤退**", APPENDIX)
+        self.assertIn("玄甲傀将 = 120–180 金（`loot` 流 1 抽）+ 玄铁×2 + **傀将玄核×2**", APPENDIX)
+        self.assertIn("噬魂灯 = 120–180 金（`loot` 流 1 抽）+ 星砂×1 + **魂灯芯×2**", APPENDIX)
+
+        groups = table_rows(APPENDIX, "| 区域 | 群 ID | 编成（前排 / 后排） | 权重 | 金币区间（每场 1 抽） |")
+        self.assertEqual([(r[0], r[1]) for r in groups], [("前区", "F1"), ("前区", "F2"), ("前区", "F3"), ("中区", "M1"), ("中区", "M2"), ("中区", "M3"), ("后区", "B1"), ("后区", "B2"), ("后区", "B3")])
+        by_zone: dict[str, int] = {}
+        for zone, _, _, weight, _ in groups:
+            by_zone[zone] = by_zone.get(zone, 0) + int(weight.rstrip("%"))
+        self.assertEqual(by_zone, {"前区": 100, "中区": 100, "后区": 100})
+        self.assertEqual({r[4] for r in groups}, {"15–22 金", "20–28 金", "26–35 金"})
+        self.assertIn("每场 2–4 只，与 GDD §4.4 一致", APPENDIX)
+
+        drops = {r[0]: r for r in table_rows(APPENDIX, "| 敌人 | 掉落素材 | 判定概率 |")}
+        self.assertEqual(len(drops), 5)
+        for name, (material, chance) in {"纸傀": ("灵草×1", "30%"), "山魈": ("灵草×1", "40%"), "怨骨": ("玄铁×1", "35%"), "灯笼妖": ("星砂×1", "35%"), "石髓": ("玄铁×2", "45%")}.items():
+            with self.subTest(enemy=name):
+                self.assertEqual(drops[name][1:], [material, chance])
+
+        zones = table_rows(APPENDIX, "| 区域 | 判定概率 | 掉落装备（等概率抽 1 件） |")
+        self.assertEqual([(r[0], r[1]) for r in zones], [("前区", "8%"), ("中区", "10%"), ("后区", "12%")])
+        self.assertIn("残纹木盾（见 §7.2）", zones[0][2])
+        self.assertIn("符纹布袍（见 §7.2）", zones[1][2])
+        self.assertIn("断锋铁刃（见 §7.2）", zones[2][2])
+        self.assertIn("FOE 不掉装备", APPENDIX)
+
+    def test_appendix_equipment_and_recipes_align_with_gdd(self) -> None:
+        gdd_equipment = [r[:3] for r in table_rows(GDD, "| 装备 | 槽位 / 适用职业 | 加成 | 掉落区域 |")]
+        appendix_equipment = table_rows(APPENDIX, "| 装备 | 槽位 / 适用职业 | 加成 |")
+        self.assertEqual(appendix_equipment, gdd_equipment)
+        self.assertEqual([r[0] for r in appendix_equipment], ["残纹木盾", "符纹布袍", "断锋铁刃"])
+
+        header = "| # | 配方 → 产出 | 产出属性 | 解锁条件 | 材料 | 费用 | 基础成功率 | 失败扣罚 |"
+        gdd_recipes = table_rows(GDD, header)
+        appendix_recipes = table_rows(APPENDIX, header)
+        self.assertEqual(len(gdd_recipes), 8)
+        self.assertEqual(len(appendix_recipes), 8)
+        for gdd_row, appendix_row in zip(gdd_recipes, appendix_recipes):
+            for index in (0, 1, 2, 4, 5, 6, 7):
+                with self.subTest(recipe=gdd_row[0], column=index):
+                    self.assertEqual(appendix_row[index], gdd_row[index])
+        self.assertEqual(appendix_recipes[7][3], "阵师 Lv4 + `cleared_once=true`")
+        self.assertIn("解锁条件读取永久进度（全灭/撤退不回退）", APPENDIX)
+        self.assertIn("试玩调参改 `.tres` 与 GDD，不改逻辑代码", APPENDIX)
+
+
+class V152RulesTest(unittest.TestCase):
+    """v1.5.2 定死的实现边界：撤退落点、直击破甲、AI、掉落、六步结算与五流逐抽。"""
+
+    def test_retreat_restores_pre_battle_player(self) -> None:
+        for needle in (
+            "**战斗撤退后的落点与朝向（v1.5.2 统一）**：进入任意战斗时记录 `pre_battle_player = {pos{x,y}, facing}`（含普通遭遇与 FOE 强制战）",
+            "撤退成功后**玩家恢复到遭遇前格与遭遇前朝向**，HP/MP 保留战后值、不回城、不清空地图、不扣素材，本次遭遇的普通敌不保留并保持清除",
+            "两只 FOE 的位置与状态维持进入战斗那一刻的 `foes[]`，未兑现的 `pending_battle_modifiers` 保留",
+            "| `pre_battle_player` | object/null | 进入战斗瞬间记录的 `{pos{x,y}, facing}`（v1.5.2）；撤退成功时据此恢复遭遇前格与朝向，非战斗状态为 null |",
+        ):
+            with self.subTest(gdd=needle):
+                self.assertIn(needle, GDD)
+        self.assertIn("玩家恢复到遭遇前格与遭遇前朝向", APPENDIX)
+        self.assertIn("撤退成功（掷 `combat` 流 1 次通过）后玩家精确回到该格与该朝向", PLAN)
+        self.assertIn("置 `encounter_grace_ticks=2`", PLAN)
+
+    def test_direct_hit_armor_break_uses_pending_modifier(self) -> None:
+        for needle in (
+            "该格站有 FOE 时**合法但转入「直击破甲」分支**、不生成阵眼",
+            "而是写入远征快照的 `pending_battle_modifiers.by_foe[foe_id]`：`initiative` 不变（直击不给先手），`armor_break_entry_rounds = max(旧值, 2)`；不生成阵眼",
+            "该修正**仅在该 FOE 的下一场 FOE 战**首回合开始时兑现为「该 FOE 获得 2 回合破甲」",
+            "普通遭遇与其他 FOE 战不消耗、不转移；与围堵奖励同时存在时按 §4.1 取 max 合并",
+            "直击记 `armor_break_entry_rounds=max(旧值,2)` 且 `initiative` 不变",
+        ):
+            with self.subTest(gdd=needle):
+                self.assertIn(needle, GDD)
+        self.assertIn("`pending_battle_modifiers.by_foe[foe_id] = {initiative: bool, armor_break_entry_rounds: int}`", GDD)
+        self.assertIn("**直击破甲 2 回合（经 `pending_battle_modifiers` 带入下一场 FOE 战）**", APPENDIX)
+        self.assertIn("探索直击破甲 | 阵师 Lv3 在探索态对正前方相邻格施放破甲阵", PLAN)
+        self.assertIn("`pending_battle_modifiers.by_foe[xuanjia].armor_break_entry_rounds` 置 2 且 `initiative` 不变", PLAN)
+
+    def test_enemy_ai_targeting_rules_align_between_gdd_and_appendix(self) -> None:
+        gdd_ai = table_rows(GDD, "| 敌方攻击类型 | 目标选择 |")
+        appendix_ai = table_rows(APPENDIX, "| 敌方攻击类型 | 目标选择 |")
+        self.assertEqual(gdd_ai, appendix_ai)
+        rules = {r[0]: r[1] for r in gdd_ai}
+        self.assertEqual(list(rules), ["物理单体", "法术单体", "全体攻击"])
+        self.assertIn("我方**前排存活者**中「当前 HP / 最大 HP」最低者", rules["物理单体"])
+        self.assertIn("同值按队伍位次：剑修→影卫", rules["物理单体"])
+        self.assertIn("**若我方存在存活嘲讽施加者，强制改为该施加者，无视前后排与 HP 条件**", rules["物理单体"])
+        self.assertIn("我方**全体存活者**中有效 `RES` 最低者", rules["法术单体"])
+        self.assertIn("同值按队伍位次：剑修→影卫→方士→医修→阵师", rules["法术单体"])
+        self.assertIn("**不受嘲讽影响**", rules["法术单体"])
+        self.assertIn("我方全体存活者逐人独立掷命中与伤害，倒地者跳过", rules["全体攻击"])
+        self.assertIn("**不受嘲讽影响**", rules["全体攻击"])
+        self.assertIn("同一敌人每回合只选 1 次目标并执行 1 次指令", GDD)
+        self.assertIn("敌人 AI 选目标与装备掉落 | 我方前排剑修/影卫均存活", PLAN)
+
+    def test_normal_enemy_equipment_drop_tables_match_gdd_and_appendix(self) -> None:
+        gdd_equipment = table_rows(GDD, "| 装备 | 槽位 / 适用职业 | 加成 | 掉落区域 |")
+        self.assertEqual(
+            gdd_equipment,
+            [
+                ["残纹木盾", "armor / 全职业", "VIT +1、最大 HP +8", "前区"],
+                ["符纹布袍", "armor / 方士、医修、阵师", "RES +2、最大 HP +5", "中区"],
+                ["断锋铁刃", "weapon / 剑修、影卫", "武器攻 +10、AGI +1", "后区"],
+            ],
+        )
+        for needle in (
+            "普通敌按区域编成 2–4 只/场，完整数值、行动模式与敌群权重表见《04_战斗与职业数值附录.md》§6.1–6.3",
+            "金币每场按区域从 `loot` 流抽 1 次（前区 15–22、中区 20–28、后区 26–35，均落在 15–35 区间内）",
+            "**素材掉落**：战斗胜利后按敌群槽位顺序逐只独立判定",
+            "**装备掉落**：**仅普通敌战**，每场胜利按所在区域掷 1 次概率（前区 8% / 中区 10% / 后区 12%）",
+            "命中后从该区域表抽 1 次索引选 1 件战利品装备，进入 `expedition_pack.equipment`；**全灭不扣掉落装备**",
+            "FOE 不掉装备，其掉落为专属稀有素材",
+            "战利品装备共 3 件（残纹木盾、符纹布袍、断锋铁刃，属性见 §5.2），不与 8 条锻造产物重复",
+        ):
+            with self.subTest(gdd=needle):
+                self.assertIn(needle, GDD)
+        self.assertIn("普通敌战胜利按区域掷装备掉落（前 8%/中 10%/后 12%）", PLAN)
+        self.assertIn("掉落装备进入 `expedition_pack.equipment`，全灭不扣（GDD §5.3）", APPENDIX)
+
+    def test_five_streams_draw_order_is_fully_specified(self) -> None:
+        rows = table_rows(GDD, "| 流 | 触发时点 | 固定逐抽顺序（不得调换、不得按 Dictionary/Set 遍历序抽取） |")
+        self.assertEqual([r[0] for r in rows], ["`encounter`", "`combat`", "`loot`", "`forge`"])
+        order = {r[0]: r[2] for r in rows}
+        expected = {
+            "`encounter`": ["① 遭遇判定 1 抽（前区 12% / 中区 18% / 后区 24%）", "② 按所在区域从敌群权重表抽群模板 1 次", "③ 按模板固定槽位顺序展开敌人及前后排（**不额外抽 RNG**）"],
+            "`combat`": ["① 命中 1 抽 → ② 暴击 1 抽 → ③ 伤害浮动 `rand(0.9,1.1)` 1 抽 → ④ 若技能带基础概率减益", "连击每段独立重复该序列", "全体攻击对每个目标独立重复", "治疗与必中状态不抽", "撤退全队指令掷 1 次"],
+            "`loot`": ["① 战斗胜利金币 1 抽", "② 按敌群槽位顺序逐只抽素材掉落", "③ 普通敌装备掉落概率 1 抽，命中再从区域装备表抽索引 1 次", "④ 采集尝试成功率 1 抽", "⑤ 碎片遗物首次拾取金币 1 抽（20–40 金；重复/已收录只读不抽）"],
+            "`forge`": ["成功率 1 抽（§5.2）；失败扣 50% 材料为确定性计算、不抽数"],
+        }
+        for stream, needles in expected.items():
+            for needle in needles:
+                with self.subTest(stream=stream, needle=needle):
+                    self.assertIn(needle, order[stream])
+        for needle in (
+            "`forge` 流固定由 `SEED_SALT + \"|forge|\" + generator_version` 派生、状态写入永久档 `rng_forge`",
+            "**五流状态互不共享**，PRNG 统一为自实现 SplitMix64，绝不用 Godot 全局 RNG",
+            "也不得在快照外私自 reseed 或跳过抽取",
+            "| `encounter_grace_ticks` | int | 脱战保护剩余 tick（0–2） |",
+            "| `rng_streams` | object | 独立随机流状态：`encounter`、`loot`、`combat`",
+            "| `rng_forge` | object | 独立 `forge` 流状态 `{seed_hex, state_hex, draw_count}`（SplitMix64）",
+        ):
+            with self.subTest(gdd=needle):
+                self.assertIn(needle, GDD)
+        appendix_streams = table_rows(APPENDIX, "| 流 | 触发时点 | 固定抽取顺序 |")
+        self.assertEqual([r[0] for r in appendix_streams], ["`layout`", "`encounter`", "`combat`", "`loot`", "`forge`"])
+        self.assertIn("读取同一存档 20 次，下一次遭遇编成、战利品、采集、锻造结果完全复现", PLAN)
+        self.assertIn("据点锻造只消耗 `rng_forge`、不推进远征三流", PLAN)
+
+    def test_tick_six_steps_return_soft_timeout_and_blocked_pause(self) -> None:
+        for needle in (
+            "**每 tick 结算顺序（v1.5.2 写死，所有耗 tick 的探索动作统一走此序列）**：",
+            "1. **玩家动作执行**：校验合法性（非法不扣资源与 tick）",
+            "2. **探索计时与冷却更新**：`pending_battle_modifiers` 不递减",
+            "3. **FOE 逐只结算**：固定顺序 `玄甲傀将 → 噬魂灯`",
+            "4. **普通遭遇判定**：仅当本 tick 成功进入新格、非安全区、`encounter_grace_ticks = 0` 时",
+            "5. **自动视野记录与自动标记**",
+            "6. **tick 末计时收尾**：阵眼 `remaining_ticks −1`（到 0 移除）",
+            "**RETURN 满 8 tick 仍未抵达原路点**：**不瞬移、不放弃、不重置巡逻**",
+            "8 tick 仅作**超时软阈值**",
+            "**BLOCKED 期间原状态计时暂停**",
+            "`pre_blocked_state` 与 `pre_blocked_state_timer` 恢复结算",
+            "存档时若 FOE 处于 BLOCKED，这两项一并写入远征快照",
+            "| `pending_battle_modifiers` | object |",
+        ):
+            with self.subTest(gdd=needle):
+                self.assertIn(needle, GDD)
+        self.assertIn("FOE 已在第 3 步完成结算，不会因遭遇被冻结", GDD)
+        self.assertIn("BLOCKED 当 tick 跳过感知与状态转换、`state_timer` 保持不变", PLAN)
+        self.assertIn("RETURN 计时超过 8 tick 仍未到 waypoint 时不瞬移、不放弃、不重置巡逻", PLAN)
+
+    def test_incense_bfs_and_eye_placement_legality(self) -> None:
+        for needle in (
+            "**距离度量（v1.5.2）**：引敌仍用**曼哈顿距离 ≤4 格**",
+            "统一采用**可通行格上的四邻 BFS 最短步数**",
+            "诱饵格须同时满足：① 已在自动记录地图上且地形可通行；② 非入口厅、存档龛、楼梯格；③ 非玩家当前格、非任一 FOE 当前格、非阵眼格；④ 距玩家 2–6 步、距所选目标 FOE ≤3 步",
+            "UI 仅高亮合法格，非法目标置灰、不扣道具与 tick",
+            "**主动施放与落点合法性（v1.5.2）**：探索态破甲阵消耗 **MP 10 + 1 tick**",
+            "合法落点须满足：① 网格内且地形可通行（墙或关闭的门为非法）；② **非安全区**（入口厅、存档龛）",
+            "③ 该格站有 FOE 时**合法但转入「直击破甲」分支**、不生成阵眼",
+            "楼梯格与采集点格允许布阵眼",
+            "**站位本身不自动触发**，必须主动施放；不合法时 UI 置灰、不扣资源与 tick",
+        ):
+            with self.subTest(gdd=needle):
+                self.assertIn(needle, GDD)
+        self.assertIn("引魂香仅高亮「距玩家 2–6 步、距目标 FOE ≤3 步」的四邻 BFS 步数合法格", PLAN)
+        self.assertIn("墙或关闭的门、安全区格、已有阵眼时非法（置灰不扣 MP/tick），站有 FOE 时合法并转直击分支，楼梯/采集点格允许", PLAN)
+        self.assertIn("距玩家 **2–6 步**、距目标 FOE **≤3 步**（四邻 BFS 步数，见下）", GDD)
+
+
+class DocsPackagingTest(unittest.TestCase):
+    """docs/ 必须保留在仓库供人阅读，但被 Godot 资源扫描/打包排除。"""
+
+    def test_docs_directory_is_marked_gdignore(self) -> None:
+        marker = ROOT / "docs" / ".gdignore"
+        self.assertTrue(marker.is_file(), "docs/.gdignore 缺失会让文档进入 Godot 的文件系统扫描/导出")
+        self.assertEqual(marker.read_bytes(), b"", ".gdignore 应保持空标记文件，不能写说明文字或 BOM")
+        for name in (
+            "01_垂直切片GDD.md",
+            "02_切片实施与验证计划.md",
+            "03_原创合规与软著材料清单.md",
+            "04_战斗与职业数值附录.md",
+        ):
+            with self.subTest(name=name):
+                self.assertTrue((ROOT / "docs" / name).is_file())
+
+    def test_future_export_presets_do_not_reinclude_docs(self) -> None:
+        presets = ROOT / "export_presets.cfg"
+        if not presets.exists():
+            return
+        text = presets.read_text(encoding="utf-8")
+        for match in re.finditer(r'include_filter="([^"]*)"', text):
+            with self.subTest(include_filter=match.group(1)):
+                self.assertNotIn("docs/", match.group(1))
+                self.assertNotIn("docs\\", match.group(1))
 
 
 if __name__ == "__main__":
